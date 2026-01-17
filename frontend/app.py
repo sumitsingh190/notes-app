@@ -1,20 +1,22 @@
 import streamlit as st
 import requests
 
-API_BASE="https://notes-app-ggdw.onrender.com"
+# ✅ Paste your Render FastAPI backend URL here
+API_BASE = "https://notes-app-ggdw.onrender.com"
 
 st.set_page_config(page_title="Notes App", layout="centered")
 
-st.title("Notes App using Streamlit and FastAPI")
+st.title("📝 Notes App using Streamlit + FastAPI")
 st.write("Backend : FastAPI Notes API")
 
-# ✅ Initialize session_state safely (IMPORTANT)
+# ---------------------------
+# ✅ Session init (safe)
+# ---------------------------
 if "t" not in st.session_state:
     st.session_state["t"] = ""
 if "c" not in st.session_state:
     st.session_state["c"] = ""
 
-# Update fields session
 if "update_mode" not in st.session_state:
     st.session_state["update_mode"] = False
 if "update_id" not in st.session_state:
@@ -25,22 +27,31 @@ if "update_content" not in st.session_state:
     st.session_state["update_content"] = ""
 
 
+# ---------------------------
+# ✅ Reset function (Render-safe)
+# IMPORTANT: Do NOT set t/c directly after widget instantiation
+# Delete keys instead
+# ---------------------------
 def reset_fields():
-    # ✅ safe reset
-    st.session_state["t"] = ""
-    st.session_state["c"] = ""
+    if "t" in st.session_state:
+        del st.session_state["t"]
+    if "c" in st.session_state:
+        del st.session_state["c"]
 
 
+# ---------------------------
+# ✅ Add Note Section
+# ---------------------------
 st.subheader("➕ Add Note")
 
 title = st.text_input("Title", key="t")
-content = st.text_area("Content", key="c")  # ✅ better than text_input for content
+content = st.text_area("Content", key="c")
 
 col1, col2 = st.columns(2)
 
 with col1:
     if st.button("Add Note ✅"):
-        if st.session_state["t"].strip() == "" or st.session_state["c"].strip() == "":
+        if st.session_state.get("t", "").strip() == "" or st.session_state.get("c", "").strip() == "":
             st.error("Title and Content can't be empty")
         else:
             try:
@@ -50,7 +61,7 @@ with col1:
                     timeout=10
                 )
                 if res.status_code == 200:
-                    st.success("Note Added ✅")
+                    st.success("✅ Note Added")
                     reset_fields()
                     st.rerun()
                 else:
@@ -63,61 +74,66 @@ with col2:
 
 st.divider()
 
-# ===========================
-# ✅ Fetch & Show notes
-# ===========================
 
+# ---------------------------
+# ✅ Fetch Notes
+# ---------------------------
 st.subheader("📌 ALL NOTES")
+
+notes = []
 
 try:
     res = requests.get(f"{API_BASE}/notes", timeout=10)
-
     if res.status_code == 200:
         notes = res.json().get("notes", [])
-
-        if len(notes) == 0:
-            st.info("No notes found")
-        else:
-            for note in notes:
-                with st.expander(f"{note['id']} - {note['title']}"):
-                    st.write(note["content"])
-                    st.caption(f"Created : {note.get('created_at', 'N/A')}")
-
-                    b1, b2 = st.columns(2)
-
-                    # ✅ Delete
-                    with b1:
-                        if st.button(f"Delete Note {note['id']}", key=f"del_{note['id']}"):
-                            del_res = requests.delete(
-                                f"{API_BASE}/notes/{note['id']}",
-                                timeout=10
-                            )
-                            if del_res.status_code == 200:
-                                st.success("Deleted ✅")
-                                st.rerun()
-                            else:
-                                st.error(del_res.text)
-
-                    # ✅ Update
-                    with b2:
-                        if st.button(f"Update Note {note['id']}", key=f"upd_{note['id']}"):
-                            st.session_state["update_mode"] = True
-                            st.session_state["update_id"] = note["id"]
-                            st.session_state["update_title"] = note["title"]
-                            st.session_state["update_content"] = note["content"]
-                            st.rerun()
-
     else:
-        st.error("Backend Not running / wrong response")
-
+        st.error("Backend Not running / wrong response from backend")
 except Exception as e:
     st.error(f"Backend Not running: {e}")
 
 
-# ===========================
-# ✅ Update section
-# ===========================
+# ---------------------------
+# ✅ Show Notes
+# ---------------------------
+if len(notes) == 0:
+    st.info("No notes found")
+else:
+    for note in notes:
+        with st.expander(f"{note['id']} - {note['title']}"):
+            st.write(note["content"])
+            st.caption(f"Created : {note.get('created_at', 'N/A')}")
 
+            b1, b2 = st.columns(2)
+
+            # ✅ Delete
+            with b1:
+                if st.button(f"Delete Note {note['id']}", key=f"del_{note['id']}"):
+                    try:
+                        del_res = requests.delete(
+                            f"{API_BASE}/notes/{note['id']}",
+                            timeout=10
+                        )
+                        if del_res.status_code == 200:
+                            st.success("✅ Deleted")
+                            st.rerun()
+                        else:
+                            st.error(del_res.text)
+                    except Exception as e:
+                        st.error(f"Delete failed: {e}")
+
+            # ✅ Update
+            with b2:
+                if st.button(f"Update Note {note['id']}", key=f"upd_{note['id']}"):
+                    st.session_state["update_mode"] = True
+                    st.session_state["update_id"] = note["id"]
+                    st.session_state["update_title"] = note["title"]
+                    st.session_state["update_content"] = note["content"]
+                    st.rerun()
+
+
+# ---------------------------
+# ✅ Update Section
+# ---------------------------
 if st.session_state["update_mode"] and st.session_state["update_id"] is not None:
     st.divider()
     st.subheader(f"✏ Update Note ID: {st.session_state['update_id']}")
@@ -151,7 +167,7 @@ if st.session_state["update_mode"] and st.session_state["update_id"] is not None
                     if upd_res.status_code == 200:
                         st.success("✅ Updated Successfully")
 
-                        # ✅ Reset update mode
+                        # ✅ Reset update state
                         st.session_state["update_mode"] = False
                         st.session_state["update_id"] = None
                         st.session_state["update_title"] = ""
